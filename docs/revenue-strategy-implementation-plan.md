@@ -865,8 +865,40 @@ now requires checking the database path and current plan before any commercial
 write and states the flat `instance/customers/<slug>.db` portfolio layout that
 the rollup expects.
 
-**Open item:** reconcile the first monthly close to the report and record the
-founder review. Until then the Phase 5 rollout gate is not fully closed.
+**First monthly close (2026-11-30, executed 2026-12-03):** the close ran against
+`instance/customers/andama-moses.db` after a verified backup
+(`instance/backups/andama-moses-pre-close-20261203.db`, hash
+`33816c472a18880e0b143a2fb24536ee2d95ab90be6699c75cff92e0e3057f72`, integrity
+`ok`, source and backup hashes identical). Artifacts written with
+`--as-of 2026-11-30`: `instance/reports/revenue-2026-11-andama-moses.json`,
+`portfolio-2026-11.csv`, and `portfolio-2026-11.json`.
+
+| Check | Expected | Actual | OK |
+|---|---|---|---|
+| Report as-of | 2026-11-30 | 2026-11-30 | yes |
+| MRR | active + past_due monthly fees | 180,000 (1 Pro) | yes |
+| Setup invoiced | lifetime non-void | 600,000 | yes |
+| Setup collected | payments vs setup invoices | 600,000 | yes |
+| Monthly invoiced | lifetime non-void | 180,000 | yes |
+| Payments collected | bank + cash + MoMo + Airtel | 600,000 (MTN MoMo) | yes |
+| Outstanding | non-void balances | 180,000 (INV-202611-0002) | yes |
+| Void invoices | visible, zero balance | none | yes |
+| Grandfathered / excluded | none expected in this install | none / none | yes |
+| Renewals due | within 14 days of 2026-11-30 | none (17 days) | yes |
+
+The rollup line equals the installation report, and there is no prior close, so
+November movement equals the snapshot. Commercial follow-ups recorded by the
+close: INV-202611-0002 for 180,000 was due 2026-11-25 and remains unpaid; the
+renewal window opens on 2026-12-03 (14 days before 2026-12-17); and the customer
+installation still has zero products and zero sales, so activation has not yet
+become usage.
+
+Pilot note: the pilot database changed since the 18 November evidence by normal
+use only — one additional sale (12 to 13) and logins through 2026-11-19, with six
+Legacy entitlements active, zero billing rows, and `integrity_check` `ok`.
+
+**Open item:** founder review and sign-off of the November 2026 close. Until
+then the Phase 5 rollout gate is not fully closed.
 
 `SUPPORT_WHATSAPP` was configured on 2026-11-18. The environment value flows
 through `config.py` into `/api/subscription` and `/api/apps`, and the Plan & Apps
@@ -875,8 +907,8 @@ number itself is environment-only (`.env` locally, Render dashboard in
 production); only the blank placeholder is committed.
 
 **Sign-off:** Implementation approved 2026-11-18 and committed on
-`feature/revenue-ops`. The first-customer rollout gate, first monthly close,
-and founder report review remain open.
+`feature/revenue-ops`. The November 2026 close is reconciled; founder sign-off,
+the payment follow-up, and the renewal remain open.
 
 ### Rollback
 
@@ -1163,7 +1195,7 @@ No write endpoints in v1. Commercial writes remain operator CLI actions.
 | 2 — Subscription ledger and activation | **Approved** | 2026-11-09 | 2026-11-12 | Migration 007 + service + CLI + tests; 73 targeted / 556 full tests; Ruff clean; staging activation/renewal/restore and fresh-DB activation verified; 007 dry run preserved 19 table counts; live stayed Legacy, then `run.py` applied 007 additively (billing empty). Owner authorized Phase 3 on 2026-11-12 |
 | 3 — Invoices, payments, renewals | **Approved** | 2026-11-12 | 2026-11-16 | Migration 008 + invoice/payment/renewal service and CLI + tests; 56 targeted / 602 full tests; Ruff clean; invoice amounts reconcile to the Pro quote and to a discounted agreed fee; money paths use `BEGIN IMMEDIATE`, partial unique indexes, void/reissue, and a payment ledger view; concurrency and overlap guards tested; manual cycle verified; 008 dry run preserved 21 table counts; migration 008 applied additively on 2026-11-18 with empty billing tables. Owner authorized Phase 4 on 2026-11-16 |
 | 4 - Read-only subscription UI/API | **Approved** | 2026-11-16 | 2026-11-18 | Read-only `billing` blueprint + Plan & Apps card + admin invoice ledger; admin **Revenue** tab added 2026-11-18 (read-only price book, report snapshot, invoices, payments, renewals; 8 tests); 35 targeted / 625 full tests at sign-off; Ruff clean; JS parses; payload filters, access matrix, Legacy grandfathered fallback, and fail-open reads verified; migration 008 applied additively on 2026-11-18 with empty billing tables; `SUPPORT_WHATSAPP` configured for the pilot on 2026-11-18. Owner authorized Phase 5 on 2026-11-18 |
-| 5 - Reporting and first paid rollout | **Approved (rollout pending)** | 2026-11-18 | 2026-11-18 | Revenue report + read-only rollup + runbooks/checklists + rehearsal; 21 targeted / 655 full tests (8 for the read-only Revenue tab); Ruff and JS clean; report CLI hash-verified non-mutating; six-plan matrix and rollup reconcile; live-copy migration preserved 21 business table counts; restore rehearsal passed; end-to-end operator rehearsal on a live-DB copy passed (quote → activate → setup invoice → bank payment → monthly invoice → MoMo payment → void/reissue → renew → report → rollup) with live hash unchanged; first paid customer (Andama Moses, Pro) onboarded on `instance/customers/andama-moses.db` with MRR 180,000 and 180,000 outstanding, and the portfolio rollup reports 1 paying installation; pilot restored to Legacy after an accidental activation and re-verified hash-identical; first monthly close and founder review still open |
+| 5 - Reporting and first paid rollout | **Approved (rollout pending)** | 2026-11-18 | 2026-11-18 | Revenue report + read-only rollup + runbooks/checklists + rehearsal; 21 targeted / 655 full tests (8 for the read-only Revenue tab); Ruff and JS clean; report CLI hash-verified non-mutating; six-plan matrix and rollup reconcile; live-copy migration preserved 21 business table counts; restore rehearsal passed; end-to-end operator rehearsal on a live-DB copy passed (quote → activate → setup invoice → bank payment → monthly invoice → MoMo payment → void/reissue → renew → report → rollup) with live hash unchanged; first paid customer (Andama Moses, Pro) onboarded on `instance/customers/andama-moses.db` with MRR 180,000 and 180,000 outstanding, and the portfolio rollup reports 1 paying installation; pilot restored to Legacy after an accidental activation and re-verified hash-identical; November 2026 close reconciled on a verified backup (MRR 180,000, total invoiced 780,000, collected 600,000, outstanding 180,000, rollup equals the installation report); founder sign-off of the close still open |
 | 6 — Optional automation | Deferred | | | |
 
 ---
