@@ -127,3 +127,66 @@ conversation rather than four awkward ones.
 1. Recap: live Pro install, balance due, renewal due 2026-12-17, catalogue pending,
    support +256763960055.
 2. Confirm the next concrete step and owner.
+
+## 3. Catalogue import checklist (close the delivery gap)
+
+The delivery gap: the customer install opened with **0 products / 0 sales / 0 patients**
+and the POS cannot complete a real sale until the catalogue and opening stock batches
+exist. Handover is not complete until this is done.
+
+### 3.1 Scope
+
+- Catalogue ingestion was in scope for the paid setup fee (600,000 UGX, collected; see the
+  [revenue strategy](revenue-strategy.md) stream table).
+- Import the drug master and opening stock batches. This is data entry, not product
+  development.
+
+### 3.2 Steps
+
+1. **Confirm baseline** on the customer installation:
+
+   ```powershell
+   $env:DRUGSHOP_DB = "instance\customers\andama-moses.db"
+   $env:DRUGSHOP_UPLOADS = "instance\customers\andama-moses-uploads"
+   $env:PYTHONIOENCODING = "utf-8"
+   flask --app run plan show
+   # GET /api/products -> [] before import, products after import
+   ```
+
+2. **Add catalogue drugs** — `POST /api/products` (admin only):
+
+   ```json
+   {
+     "name": "Artemether-Lincomycin 600/300",
+     "category": "Antibiotic",
+     "unit": "tabs",
+     "reorder_level": 10,
+     "price_buy": 0,
+     "price_sell": 0
+   }
+   ```
+
+   `name` is required; duplicates are rejected. Set realistic buy/sell values per drug.
+
+3. **Add opening stock batches** — `POST /api/batches`:
+
+   ```json
+   {
+     "product_id": 1,
+     "batch_no": "BATCH-001",
+     "qty_received": 50,
+     "expiry_date": "2027-06-30",
+     "supplier": "...",
+     "invoice_no": "..."
+   }
+   ```
+
+4. **Verify**:
+
+   - `GET /api/products` → products with `stock_on_hand`.
+   - `GET /api/batches` → opening batches.
+   - `GET /api/expiry` → batch statuses (expired / critical_30 / warning_60 / ok).
+
+5. **Controlled sell test**: run one small sale against a byte-copy of the customer
+   install (never against the live ledger), confirm FEFO deduction and receipt, then leave
+   the live install with catalogue + stock only (no sales).
