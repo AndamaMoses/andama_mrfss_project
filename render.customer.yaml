@@ -1,0 +1,62 @@
+# Render Blueprint for a PAYING CUSTOMER installation (commercial, not the demo).
+#
+# Difference from the public demo blueprint (render.yaml):
+#   - paid compute plan (the free tier is ephemeral: the SQLite database and the
+#     upload directory are wiped on every redeploy)
+#   - persistent disk mounted at /var/data so the installation survives deploys
+#     and restarts
+#   - DRUGSHOP_BUNDLE=pro and DEMO_SEED=0 (a real installation, no synthetic data)
+#   - first-boot seeding from a Render secret file (see docs/customer-deployment-render.md)
+#
+# First-boot seed:
+#   The start command copies the installation database from the Render secret file
+#   /etc/secrets/seed.db.b64 into $DRUGSHOP_DB when the database does not exist yet.
+#   The first deploy therefore fails loudly until the secret file is uploaded; once
+#   the database exists the guard is a no-op, so the secret file can be deleted later.
+
+services:
+  - type: web
+    name: andama-moses-dawa
+    runtime: python
+    plan: 1c-2g
+    buildCommand: python -m pip install -r requirements-prod.txt
+    startCommand: sh -c 'if [ ! -f "$DRUGSHOP_DB" ]; then base64 -d /etc/secrets/seed.db.b64 > "$DRUGSHOP_DB" || exit 1; fi; exec gunicorn --preload --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT wsgi:app'
+    healthCheckPath: /login
+    autoDeployTrigger: off
+    disk:
+      name: andama-moses-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DRUGSHOP_DB
+        value: /var/data/drugshop.db
+      - key: DRUGSHOP_UPLOADS
+        value: /var/data/uploads
+      - key: DRUGSHOP_BUNDLE
+        value: pro
+      - key: DEMO_SEED
+        value: "0"
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: STAFF_PASSWORD
+        sync: false
+      - key: SUPPORT_WHATSAPP
+        sync: false
+      - key: MOMO_SUBSCRIPTION_KEY
+        sync: false
+      - key: MOMO_API_USER
+        sync: false
+      - key: MOMO_API_KEY
+        sync: false
+      - key: MOMO_TARGET_ENVIRONMENT
+        sync: false
+      - key: MOMO_CURRENCY
+        sync: false
+      - key: AIRTEL_CLIENT_ID
+        sync: false
+      - key: AIRTEL_CLIENT_SECRET
+        sync: false

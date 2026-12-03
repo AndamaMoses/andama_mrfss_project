@@ -126,3 +126,14 @@ free filesystem is ephemeral, the fresh database seeds the new plan on boot.
 - For a real shop, use a paid instance, a persistent disk, backups, and the
   [onboarding](onboarding-runbook.md) and [rollback](rollback-runbook.md)
   runbooks.
+
+## Deploying a paying customer installation
+
+The blueprint above is for the public demo. A **commercial installation** — a paying
+customer on a paid bundle — uses a paid compute plan with a persistent disk, the
+customer's bundle, and no demo seed, and first-boots from a Render secret file
+containing the verified installation database.
+
+See [customer-deployment-render.md](customer-deployment-render.md) for the full
+runbook: blueprint (`render.customer.yaml`), first-boot seed, environment variables,
+smoke test, and troubleshooting.
