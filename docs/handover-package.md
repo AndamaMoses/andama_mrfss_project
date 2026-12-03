@@ -190,3 +190,40 @@ exist. Handover is not complete until this is done.
 5. **Controlled sell test**: run one small sale against a byte-copy of the customer
    install (never against the live ledger), confirm FEFO deduction and receipt, then leave
    the live install with catalogue + stock only (no sales).
+
+## 4. Execution checklist — deploy → handover call → catalogue import → collect → renew
+
+Ordered run for the first paying customer (Andama Moses, Pro, period ending 2026-12-17).
+
+### Phase A — Deploy (see [customer-deployment-render.md](customer-deployment-render.md))
+
+- [ ] Blueprint instance created from `render.customer.yaml` (plan `1c-2g`, disk `/var/data` 1 GB).
+- [ ] Prompted secrets filled (`ADMIN_PASSWORD`, `STAFF_PASSWORD`, `SUPPORT_WHATSAPP`, MoMo).
+- [ ] `seed.db.b64` secret uploaded; first deploy expected to fail until then.
+- [ ] Deploy reaches **Healthy** at `/login`.
+- [ ] Hosted smoke test passed (`scripts/smoke.ps1 -Base … -Plan pro`).
+
+### Phase B — Handover call
+
+- [ ] Call conducted per the script in section 2.
+- [ ] Admin password reset completed before the call.
+- [ ] Access confirmed (entitled apps; `/tender` upgrade path).
+
+### Phase C — Catalogue import
+
+- [ ] Baseline confirmed (`GET /api/products` → empty).
+- [ ] Drugs added via `POST /api/products`.
+- [ ] Batches added via `POST /api/batches`.
+- [ ] Verified via `/api/products`, `/api/batches`, `/api/expiry`.
+- [ ] Controlled sell test on a copy.
+
+### Phase D — Collect + renew (operator CLI)
+
+- [ ] Collect 360,000 UGX; record via `revenue payment record …` after payment.
+- [ ] `revenue renew --period-end 2027-01-17` after payment is recorded / confirmation given.
+- [ ] `revenue report` / `revenue show` verified.
+
+### Phase E — Post-handover
+
+- [ ] 30-day check-in scheduled.
+- [ ] 2026-12-17 renewal-reminder automation scheduled.
