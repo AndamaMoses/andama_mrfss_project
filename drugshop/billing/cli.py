@@ -358,7 +358,9 @@ def _audit_lines(data):
     else:
         if plan["bootstrap"]:
             match = "UNSEEDED"
-        elif subscription is not None and plan["bundle"] == subscription["bundle"]:
+        elif subscription is None:
+            match = "LEGACY" if plan["bundle"] == "legacy" else "NO SUBSCRIPTION"
+        elif plan["bundle"] == subscription["bundle"]:
             match = "OK"
         else:
             match = "MISMATCH"

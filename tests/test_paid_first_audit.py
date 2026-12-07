@@ -127,6 +127,31 @@ def test_audit_flags_an_expired_period(app_under_test):
     assert "period_expired" in data["errors"]
 
 
+def test_audit_blocks_pay_first_on_legacy_entitlements_without_a_row(
+    app_under_test,
+):
+    apps_service.set_bundle("legacy")
+
+    data = audit.build_audit(True, as_of=START)
+
+    assert data["state"] == "locked"
+    assert data["legacy_exempt"] is False
+    assert data["ok"] is False
+    assert "legacy_without_subscription" in data["errors"]
+
+
+def test_audit_cli_labels_legacy_without_a_billing_row(app_under_test):
+    apps_service.set_bundle("legacy")
+    runner = app_under_test.test_cli_runner()
+
+    result = runner.invoke(args=["revenue", "audit", "--as-of", START])
+
+    assert result.exit_code == 0, result.output
+    assert "Entitled:    Legacy (grandfathered)" in result.output
+    assert "[LEGACY]" in result.output
+    assert "MISMATCH" not in result.output
+
+
 def test_audit_marks_grandfathered_legacy_as_exempt(app_under_test):
     billing.activate(
         "legacy",

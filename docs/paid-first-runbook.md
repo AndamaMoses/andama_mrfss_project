@@ -55,6 +55,13 @@ Do this once per installation when switching from the current access model.
 3. **Classify existing clients.** Confirm each install is either:
    - Legacy/grandfathered (`revenue activate legacy ... --grandfathered`), or
    - a paid client whose setup and current-period monthly invoices are paid.
+
+   > **Important for the live Onzima install.** Legacy entitlements on their own
+   > do not exempt an install. The gate exempts a `bundle=legacy`,
+   > `status=grandfathered` subscription row. If the install has Legacy
+   > entitlements but no billing row, run the grandfathered activation **before**
+   > setting the flag. The audit reports this as
+   > `legacy_without_subscription` and exits non-zero.
 4. **Turn on the gate.** Set `DRUGSHOP_PAYMENT_REQUIRED=1` and restart.
 5. **Smoke test an unpaid account.**
    - Sign in as a new client.
@@ -292,6 +299,7 @@ the production process.
 | `plan set` / `plan add` refused | Expected in pay-first mode. Use `revenue activate` so payment is verified first. |
 | `403 payment required` on every API | The subscription is pending/locked or the paid invoices do not cover the current period. Run `revenue audit`. |
 | Legacy client is locked | Confirm the subscription is `bundle=legacy` and `status=grandfathered`. A plain paid bundle is not exempt. |
+| `legacy_without_subscription` | Legacy entitlements are active but no grandfathered billing row exists. Run `revenue activate legacy ... --grandfathered` **before** enabling pay-first. |
 | `entitlements_unseeded` | Run `python run.py` once to seed, then restart the app. |
 | `entitlement_mismatch` | The subscription and entitlement bundle disagree. Re-run activation or correct the entitlement with the operator CLI. |
 

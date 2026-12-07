@@ -164,12 +164,22 @@ def build_audit(payment_required, *, as_of=None):
 
     if subscription is None:
         if payment_required:
-            issues.append(_issue(
-                "warning",
-                "no_subscription",
-                "no subscription recorded; the workspace stays locked until "
-                "`revenue activate` runs",
-            ))
+            if _text(plan.get("bundle")) == "legacy":
+                issues.append(_issue(
+                    "error",
+                    "legacy_without_subscription",
+                    "Legacy entitlements are active but no grandfathered "
+                    "subscription row exists; enabling pay-first would lock "
+                    "this install. Run `revenue activate legacy "
+                    "--grandfathered` first.",
+                ))
+            else:
+                issues.append(_issue(
+                    "warning",
+                    "no_subscription",
+                    "no subscription recorded; the workspace stays locked until "
+                    "`revenue activate` runs",
+                ))
         return _result(
             today, payment_required, state, legacy_exempt, subscription, plan,
             balance, open_rows, issues,
