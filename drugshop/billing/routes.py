@@ -17,7 +17,7 @@ from drugshop.apps import service as apps_service
 from drugshop.apps.registry import bundle_label
 from drugshop.auth.guards import admin_required
 from drugshop.billing import report as report_service
-from drugshop.billing import service
+from drugshop.billing import screen, service
 from drugshop.billing.catalog import (
     CURRENCY,
     PRICE_BOOK,
@@ -135,6 +135,11 @@ def api_subscription():
         "balance": _money(balance),
         "renewal_due": renewal_due,
         "support": _support(),
+        "payment": screen.marker_for(
+            subscription,
+            invoices,
+            required=bool(current_app.config.get("PAYMENT_REQUIRED")),
+        ),
     })
 
 

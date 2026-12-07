@@ -68,6 +68,12 @@
   </div>
 
   <div class="form-area">
+    {% if payment_state in ('locked', 'pending') %}
+    <div class="payment-notice" role="status" data-payment-state="{{ payment_state }}">
+      <b>Workspace awaiting payment.</b>
+      <span>Sign in, then open the billing status page for your plan and payment instructions.</span>
+    </div>
+    {% endif %}
     <div class="form-head">
       <div>
         <h2>Staff Sign In</h2>

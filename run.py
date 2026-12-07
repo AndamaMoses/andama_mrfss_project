@@ -14,8 +14,17 @@ app = create_app()
 if __name__ == "__main__":
     init_db()
     ensure_admin()
-    seeded = ensure_entitlements(app.config["DEFAULT_BUNDLE"])
+    seeded = ensure_entitlements(
+        app.config["DEFAULT_BUNDLE"],
+        locked=bool(app.config.get("PAYMENT_REQUIRED")),
+    )
     if seeded["seeded"]:
-        print(f"Entitlements seeded: {seeded['label']} ({', '.join(seeded['apps'])})")
+        if seeded.get("locked"):
+            print("Entitlements locked: awaiting first verified payment")
+        else:
+            print(
+                f"Entitlements seeded: {seeded['label']} "
+                f"({', '.join(seeded['apps'])})"
+            )
     print("Drug shop -> http://127.0.0.1:5000  |  Tender Copilot -> http://127.0.0.1:5000/tender")
     app.run(debug=app.config["DEBUG"])

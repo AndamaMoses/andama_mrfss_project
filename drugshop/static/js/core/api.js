@@ -14,6 +14,15 @@ async function api(u, m, b) {
     throw new Error('Please log in');
   }
   const j = await r.json().catch(() => ({}));
+  if (r.status === 403 && j.payment_required) {
+    // Pay-first lock: leave the SPA instead of retrying operational endpoints.
+    location.href = '/?payment=required';
+    const err = new Error(j.message || 'Payment required');
+    err.paymentRequired = true;
+    err.status = r.status;
+    err.data = j;
+    throw err;
+  }
   if (r.status === 403 && j.error === 'app not entitled') {
     if (typeof openUpgrade === 'function') openUpgrade(j.app);
     const err = new Error(j.message || 'This app is not included in your plan');

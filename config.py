@@ -65,6 +65,23 @@ def _env_float(name, default):
     return value
 
 
+def _env_flag(name, default=False):
+    """Read a boolean environment flag; blank or malformed ends up false."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def payment_required():
+    """Runtime pay-first flag for code that runs outside an app context.
+
+    CLI commands do not always receive a Flask app context, so they read the
+    environment directly; the app config uses the same flag at import time.
+    """
+    return _env_flag("DRUGSHOP_PAYMENT_REQUIRED", False)
+
+
 def _legacy_uploads_present():
     try:
         with os.scandir(_LEGACY_UPLOADS) as entries:
@@ -95,6 +112,12 @@ class BaseConfig:
     # shown on upgrade prompts.
     DEFAULT_BUNDLE = os.environ.get("DRUGSHOP_BUNDLE", "legacy")
     SUPPORT_WHATSAPP = os.environ.get("SUPPORT_WHATSAPP", "")
+    # Pay-first gate (Phase 2): leave false for the existing Onzima/pilot and
+    # grandfathered installs. New paid installs set
+    # DRUGSHOP_PAYMENT_REQUIRED=1 so app endpoints stay locked until the
+    # subscription is active and its setup/current-month invoices are paid.
+    # Login, billing status, the app catalog, and payment callbacks stay open.
+    PAYMENT_REQUIRED = payment_required()
     # Show the synthetic-data banner on the public Render preview. Kept
     # separate from the seeder so a shop can label a demo database without
     # re-running the seed.

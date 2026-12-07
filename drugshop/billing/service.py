@@ -20,6 +20,7 @@ import sqlite3
 from datetime import date
 
 from drugshop.apps import service as apps_service
+from drugshop.billing.access import paid_access_satisfied
 from drugshop.billing.catalog import (
     BASE_IDS,
     CURRENCY,
@@ -237,13 +238,17 @@ def _terms_detail(terms, override_reason="", extra=""):
     return "; ".join(parts)
 
 
-def _same_terms(row, terms):
+def _same_commercial_terms(row, terms):
+    """Whether the recorded terms match, ignoring the lifecycle status.
+
+    Status is checked separately so a pending paid-first activation can be
+    re-run after invoices are paid without writing a duplicate event.
+    """
     for key in (
         "customer_name",
         "contact_name",
         "contact_phone",
         "bundle",
-        "status",
         "currency",
         "started_on",
         "current_period_start",
@@ -256,6 +261,12 @@ def _same_terms(row, terms):
     return (
         float(row["setup_fee"] or 0) == float(terms["setup_fee"] or 0)
         and float(row["monthly_fee"] or 0) == float(terms["monthly_fee"] or 0)
+    )
+
+
+def _same_terms(row, terms):
+    return (row["status"] or "") == (terms["status"] or "") and _same_commercial_terms(
+        row, terms
     )
 
 
@@ -331,6 +342,146 @@ def _update_subscription(db, terms, status):
     )
 
 
+def _invoices_cover(terms):
+    """Whether paid invoices satisfy these terms, ignoring the row's status.
+
+    The predicate expects an active subscription, so the candidate carries
+    ``status="active"``; the real row stays pending until the invoices pass.
+    """
+    candidate = dict(terms)
+    candidate["status"] = "active"
+    return paid_access_satisfied(candidate, invoices(), payment_required=True)
+
+
+def _paid_monthly_for(period_start, period_end):
+    """Whether a paid monthly invoice covers exactly this period."""
+    start = _text(period_start)
+    end = _text(period_end)
+    return any(
+        _text(invoice.get("kind")) == "monthly"
+        and _text(invoice.get("status")) == "paid"
+        and _text(invoice.get("period_start")) == start
+        and _text(invoice.get("period_end")) == end
+        for invoice in invoices()
+    )
+
+
+def _activate_paid_first(existing, terms, actor="", notes=""):
+    """Paid-first activation: record terms, unlock only after invoices are paid.
+
+    A new or changed paid agreement is stored as ``pending`` and grants no
+    entitlements. The operator can then issue setup/monthly invoices against
+    the pending row and record verified payments. Re-running activation with
+    the same terms unlocks the bundle once the invoices cover it.
+    """
+    bundle = terms["bundle"]
+    actor = _text(actor)
+    notes = _text(notes)
+
+    if (
+        existing
+        and existing["status"] == "active"
+        and _same_commercial_terms(existing, terms)
+    ):
+        if not _invoices_cover(terms):
+            return {
+                "ok": True,
+                "note": "pending payment",
+                "subscription": current_subscription(),
+                "apps": [],
+            }
+        try:
+            result = apps_service.set_bundle(
+                bundle,
+                expires_at=terms["current_period_end"],
+                actor=actor,
+                notes=notes,
+            )
+        except (ValueError, sqlite3.Error) as exc:
+            _log_failure("reconcile_failed", actor, f"bundle={bundle}; error={exc}")
+            raise BillingError(
+                "subscription is already active but entitlements could not be "
+                f"confirmed: {exc}"
+            ) from exc
+        return {
+            "ok": True,
+            "note": "already active",
+            "subscription": current_subscription(),
+            "apps": result["active"],
+        }
+
+    # Record the agreement without granting access. An existing plan keeps its
+    # old entitlements until the new terms are paid; the request gate blocks
+    # them because the subscription is pending.
+    if not (
+        existing
+        and existing["status"] == "pending"
+        and _same_commercial_terms(existing, terms)
+    ):
+        db = get_db()
+        try:
+            if existing is None:
+                _insert_subscription(db, terms, "pending")
+                action = "activate"
+            else:
+                _update_subscription(db, terms, "pending")
+                action = "change" if existing["status"] == "active" else "activate"
+            _log(db, action, actor, _terms_detail(terms, extra="pending payment"))
+            db.commit()
+        except sqlite3.Error:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    if not _invoices_cover(terms):
+        return {
+            "ok": True,
+            "note": "pending payment",
+            "subscription": current_subscription(),
+            "apps": [],
+        }
+
+    try:
+        result = apps_service.set_bundle(
+            bundle,
+            expires_at=terms["current_period_end"],
+            actor=actor,
+            notes=notes,
+        )
+    except (ValueError, sqlite3.Error) as exc:
+        _log_failure("activate_failed", actor, f"bundle={bundle}; error={exc}")
+        raise BillingError(
+            f"entitlement step failed; subscription remains pending: {exc}"
+        ) from exc
+
+    db = get_db()
+    try:
+        _update_subscription(db, terms, terms["status"])
+        _log(db, "unlock", actor, _terms_detail(terms, extra="paid"))
+        db.commit()
+    except sqlite3.Error as exc:
+        db.rollback()
+        _log_failure(
+            "activate_update_failed",
+            actor,
+            f"bundle={bundle}; error={exc}",
+        )
+        raise BillingError(
+            "entitlements were changed but the subscription could not be "
+            "marked active; run `flask --app run revenue show` and retry"
+        ) from exc
+    finally:
+        db.close()
+
+    return {
+        "ok": True,
+        "note": "activated",
+        "subscription": current_subscription(),
+        "apps": result["active"],
+    }
+
+
 # ---------- activation ----------
 def activate(
     bundle,
@@ -346,12 +497,19 @@ def activate(
     override_reason="",
     grandfathered=False,
     currency=CURRENCY,
+    require_payment=False,
 ):
     """Create or update the installation's subscription and entitlements.
 
     The same call is idempotent: if every term already matches an active (or
     grandfathered) row, the entitlement set is reconciled and no event is
     written. A different call is an auditable plan change.
+
+    ``require_payment`` turns on the paid-first workflow for paid bundles:
+    terms are recorded as ``pending`` and no entitlements are granted until the
+    setup and current-period monthly invoices are paid. Legacy grandfathered
+    activation is unchanged. The operator CLI passes this from
+    ``PAYMENT_REQUIRED``; direct callers keep the historical behaviour.
     """
     bundle = _normalize_bundle(bundle, grandfathered)
     customer = _required_text(customer_name, "customer")
@@ -397,6 +555,9 @@ def activate(
     )
     existing = current_subscription()
     detail = _terms_detail(terms, override_reason)
+
+    if require_payment and bundle != "legacy":
+        return _activate_paid_first(existing, terms, actor=actor, notes=notes)
 
     if existing and _same_terms(existing, terms):
         try:
@@ -508,8 +669,13 @@ def activate(
 
 
 # ---------- renewal and status ----------
-def renew(period_end, actor="", notes=""):
-    """Extend the current period and refresh the entitlement expiry."""
+def renew(period_end, actor="", notes="", require_payment=False):
+    """Extend the current period and refresh the entitlement expiry.
+
+    ``require_payment`` is the pay-first renewal rule: a paid monthly invoice
+    must already cover the new period before the subscription moves forward.
+    A bundle with no monthly fee needs no invoice.
+    """
     end_date = _normalize_date(period_end, "period-end")
     if end_date is None:
         raise BillingError("--period-end is required")
@@ -530,6 +696,16 @@ def renew(period_end, actor="", notes=""):
     old_end = subscription["current_period_end"] or subscription["started_on"]
     if end_date <= old_end:
         raise BillingError(f"new period end must be after {old_end}")
+
+    if (
+        require_payment
+        and float(subscription["monthly_fee"] or 0) > 0
+        and not _paid_monthly_for(old_end, end_date)
+    ):
+        raise BillingError(
+            f"monthly invoice for {old_end}..{end_date} must be paid "
+            "before renewal"
+        )
 
     try:
         result = apps_service.set_bundle(

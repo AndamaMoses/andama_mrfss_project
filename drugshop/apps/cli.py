@@ -13,7 +13,22 @@ import sqlite3
 
 import click
 
+from config import payment_required
 from drugshop.apps import registry, service
+
+
+def _refuse_when_paid_first():
+    """Keep direct entitlement commands out of the paid-first workflow.
+
+    ``revenue activate`` records the commercial terms and verifies payment.
+    Allowing ``plan set`` or ``plan add`` to grant a paid bundle here would
+    bypass that check.
+    """
+    if payment_required():
+        raise click.ClickException(
+            "pay-first mode is on; use `flask --app run revenue activate` so "
+            "payment is verified before access is granted"
+        )
 
 
 def _plan_lines():
@@ -69,6 +84,7 @@ def register_cli(app):
     @click.option("--notes", default="", help="free-text note stored with the event")
     def plan_set(bundle, expires, actor, notes):
         """Set the plan to BUNDLE (core | pro | growth | tender | legacy)."""
+        _refuse_when_paid_first()
         try:
             result = service.set_bundle(
                 bundle, expires_at=expires, actor=actor, notes=notes
@@ -87,6 +103,7 @@ def register_cli(app):
     @click.option("--notes", default="", help="free-text note stored with the event")
     def plan_add(app_id, expires, actor, notes):
         """Activate a single add-on app (APP_ID)."""
+        _refuse_when_paid_first()
         try:
             result = service.add_app(
                 app_id, expires_at=expires, actor=actor, notes=notes

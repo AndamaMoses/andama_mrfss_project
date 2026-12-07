@@ -168,6 +168,21 @@ ALWAYS_ON_BLUEPRINTS = frozenset(
     }
 )
 
+# Pay-first gate (Phase 2). Only the routes a client needs before paying stay
+# reachable: sign-in, the page shell, the app catalog (so the launcher can show
+# a locked state), read-only billing/plan status, and carrier callbacks. Every
+# operational endpoint — including always-on dashboard, customer, and admin
+# data — is blocked for an unpaid install when PAYMENT_REQUIRED is on.
+PAYMENT_EXEMPT_BLUEPRINTS = frozenset(
+    {
+        "auth",
+        "web",
+        "apps",
+        "billing",
+        "payments_callback",
+    }
+)
+
 
 def app_ids():
     """All app ids in display order."""

@@ -70,10 +70,15 @@ def test_staff_can_read_summary_but_not_invoices(staff_client):
     summary = staff_client.get("/api/subscription")
     assert summary.status_code == 200
     data = summary.get_json()
-    assert set(data) == {"plan", "balance", "renewal_due", "support"}
+    assert set(data) == {"plan", "balance", "renewal_due", "support", "payment"}
     assert set(data["plan"]) == PLAN_KEYS
     assert data["plan"]["bundle"] == "pro"
     assert data["balance"] == 0
+    assert data["payment"] == {
+        "required": False,
+        "satisfied": True,
+        "state": "not_required",
+    }
 
     for path in (
         "/api/subscription/invoices",
@@ -92,7 +97,8 @@ def test_summary_matches_the_plan_contract(app_under_test, admin_client):
     assert response.status_code == 200
     data = response.get_json()
 
-    assert set(data) == {"plan", "balance", "renewal_due", "support"}
+    assert set(data) == {"plan", "balance", "renewal_due", "support", "payment"}
+    assert data["payment"]["state"] == "not_required"
     assert data["plan"] == {
         "bundle": "pro",
         "label": "Pro",

@@ -9,6 +9,8 @@ payment commands touch the installation database and remain operator-only.
     flask --app run revenue quote pro --add tender
     flask --app run revenue quote pro --setup-discount 100000 --json
     flask --app run revenue show
+    flask --app run revenue audit
+    flask --app run revenue audit --json --strict
     flask --app run revenue report --format json
     flask --app run revenue report --format csv
     flask --app run revenue activate pro --customer "Example Pharmacy" ...
@@ -31,6 +33,7 @@ import sqlite3
 
 import click
 
+from config import payment_required
 from drugshop.apps.registry import bundle_label
 from drugshop.billing.catalog import (
     CURRENCY,
@@ -330,6 +333,106 @@ def show_command():
             )
 
 
+def _audit_lines(data):
+    state = data["state"].replace("_", " ").upper()
+    yield f"Pay-first:   {'ON' if data['payment_required'] else 'OFF'}"
+    yield f"State:       {state}"
+    subscription = data["subscription"]
+    if subscription is None:
+        yield "Plan:        no subscription recorded"
+    else:
+        yield (
+            f"Plan:        {bundle_label(subscription['bundle'])} "
+            f"({subscription['status']})"
+        )
+        yield (
+            f"Customer:    {subscription['customer_name'] or '(not recorded)'}"
+        )
+        yield (
+            f"Period:      {subscription['current_period_start'] or '-'} -> "
+            f"{subscription['current_period_end'] or '-'}"
+        )
+    plan = data["plan"]
+    if plan is None:
+        yield "Entitled:    unavailable"
+    else:
+        if plan["bootstrap"]:
+            match = "UNSEEDED"
+        elif subscription is not None and plan["bundle"] == subscription["bundle"]:
+            match = "OK"
+        else:
+            match = "MISMATCH"
+        yield (
+            f"Entitled:    {plan['label']} "
+            f"(expires {plan['expires_at'] or 'no expiry'}) [{match}]"
+        )
+    yield f"Balance:     {_format_money(data['balance'])} {CURRENCY}"
+    yield f"Open invoices: {len(data['open_invoices'])}"
+    if data["legacy_exempt"]:
+        yield "Legacy:      exempt (grandfathered)"
+    if data["issues"]:
+        yield "Issues:"
+        for issue in data["issues"]:
+            yield (
+                f"  [{issue['level'].upper():<4}] {issue['code']}: "
+                f"{issue['message']}"
+            )
+    else:
+        yield "Issues:      none"
+    yield f"Result:      {'OK' if data['ok'] else 'ATTENTION'}"
+
+
+def _audit_next_step(data):
+    codes = set(data["errors"]) | set(data["warnings"])
+    if data["errors"]:
+        return "Fix the errors above, then re-run `revenue audit`."
+    if "payment_received_not_activated" in codes:
+        return "Run `revenue activate <bundle> ...` again to unlock the workspace."
+    if data["state"] in ("pending", "locked"):
+        return (
+            "Issue the setup and current-period invoices, record verified "
+            "payments, then re-run `revenue activate`."
+        )
+    if "renewal_due" in codes:
+        return (
+            "Issue the next-period monthly invoice and collect payment before "
+            "running `revenue renew`."
+        )
+    return "No action needed."
+
+
+@revenue_group.command("audit")
+@click.option("--json", "as_json", is_flag=True, help="Emit stable JSON.")
+@click.option(
+    "--as-of",
+    default=None,
+    help="ISO date used for expiry checks (default: today)",
+)
+@click.option(
+    "--strict",
+    is_flag=True,
+    help="Exit non-zero when there are warnings as well as errors.",
+)
+def audit_command(as_json, as_of, strict):
+    """Audit subscription, entitlements, payment state, and rollout readiness."""
+    from drugshop.billing import audit as audit_service
+
+    try:
+        data = audit_service.build_audit(payment_required(), as_of=as_of)
+    except (ValueError, sqlite3.Error) as exc:
+        raise click.ClickException(_error_message(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(data, indent=2))
+    else:
+        for line in _audit_lines(data):
+            click.echo(line)
+        click.echo(f"Next:        {_audit_next_step(data)}")
+
+    if data["errors"] or (strict and data["warnings"]):
+        raise click.exceptions.Exit(1)
+
+
 @revenue_group.command("report")
 @click.option(
     "--format",
@@ -465,12 +568,18 @@ def activate_command(
             override_reason=override_reason,
             grandfathered=grandfathered,
             currency=currency,
+            require_payment=payment_required(),
         )
     except (ValueError, sqlite3.Error) as exc:
         raise click.ClickException(_error_message(exc)) from exc
     subscription = result["subscription"]
     click.echo(f"{result['note'].capitalize()}: {bundle_label(subscription['bundle'])}")
     _print_subscription(subscription, result.get("apps"))
+    if subscription["status"] == "pending":
+        click.echo(
+            "Next: issue the setup and current-period monthly invoices, record "
+            "the verified payments, then re-run `revenue activate` to unlock."
+        )
 
 
 @revenue_group.command("renew")
@@ -482,7 +591,12 @@ def renew_command(period_end, actor, notes):
     from drugshop.billing import service
 
     try:
-        result = service.renew(period_end, actor=actor, notes=notes)
+        result = service.renew(
+            period_end,
+            actor=actor,
+            notes=notes,
+            require_payment=payment_required(),
+        )
     except (ValueError, sqlite3.Error) as exc:
         raise click.ClickException(_error_message(exc)) from exc
     subscription = result["subscription"]

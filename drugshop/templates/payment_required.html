@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Required - Onzima Dawa</title>
+<meta name="description" content="Payment instructions for the Onzima Dawa pharmacy workspace.">
+<meta name="theme-color" content="#0E382B">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg">
+<link rel="apple-touch-icon" href="/static/img/favicon.svg">
+<link rel="manifest" href="/static/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/payment.css">
+</head>
+<body data-payment-state="{{ payment_state }}" data-payment-required="true">
+<main class="pay-wrap" id="paymentRequired">
+  <header class="pay-head">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 13h16c0 4.2-3.6 7.5-8 7.5S4 17.2 4 13z"/><path d="M13.5 3.5l5.5 5.5"/><path d="M7 21h10"/></svg>
+    </div>
+    <div>
+      <h1>Onzima <em>Dawa</em></h1>
+      <p class="kicker">Kireka Apothecary Workspace</p>
+    </div>
+    <span class="state-badge {{ payment_state }}">
+      {% if payment_state == 'pending' %}Awaiting payment{% else %}Payment required{% endif %}
+    </span>
+  </header>
+
+  <section class="lede">
+    <h2>
+      {% if payment_state == 'pending' %}Your plan is recorded. Payment is the last step.{% else %}Your workspace unlocks after payment is verified.{% endif %}
+    </h2>
+    <p>
+      {% if payment_state == 'pending' %}
+      We have your agreed plan on file. Once the setup and current-period invoices are paid and verified, the workspace opens automatically the next time you sign in.
+      {% elif plan_status == 'unactivated' %}
+      No subscription has been recorded for this installation yet. Contact us to confirm your plan and receive an invoice, then sign in again after payment is verified.
+      {% else %}
+      The current subscription period is not fully paid. Settle the open invoices below and sign in again after the payment is verified.
+      {% endif %}
+    </p>
+  </section>
+
+  <section class="grid">
+    <article class="card plan-card">
+      <h3>Your plan</h3>
+      <dl>
+        <div><dt>Plan</dt><dd>{{ plan_label }}</dd></div>
+        <div><dt>Status</dt><dd class="status">{{ plan_status | replace('_', ' ') | title }}</dd></div>
+        <div><dt>Setup fee</dt><dd>{{ "{:,}".format(setup_fee) }} {{ currency }}</dd></div>
+        <div><dt>Monthly fee</dt><dd>{{ "{:,}".format(monthly_fee) }} {{ currency }}</dd></div>
+        {% if period_start and period_end %}
+        <div><dt>Current period</dt><dd>{{ period_start }} &rarr; {{ period_end }}</dd></div>
+        {% endif %}
+      </dl>
+    </article>
+
+    <article class="card invoices-card">
+      <h3>Invoices to settle</h3>
+      {% if open_invoices %}
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Invoice</th><th>Kind</th><th>Period</th><th>Balance</th><th>Due</th></tr>
+          </thead>
+          <tbody>
+            {% for invoice in open_invoices %}
+            <tr>
+              <td class="mono">{{ invoice.invoice_no }}</td>
+              <td>{{ invoice.kind | title }}</td>
+              <td>{% if invoice.period_start %}{{ invoice.period_start }} &rarr; {{ invoice.period_end }}{% else %}&mdash;{% endif %}</td>
+              <td class="mono">{{ "{:,}".format(invoice.balance) }} {{ invoice.currency }}</td>
+              <td>{{ invoice.due_date or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="reference">
+        <strong>Payment reference:</strong> use the invoice number exactly as shown.
+        {% if balance %}<span class="total">Total outstanding: {{ "{:,}".format(balance) }} {{ currency }}</span>{% endif %}
+      </p>
+      {% else %}
+      <p class="empty">No invoice has been issued yet. Contact us and we will send the setup and current-period invoices.</p>
+      {% endif %}
+    </article>
+  </section>
+
+  <section class="card steps-card">
+    <h3>How to pay</h3>
+    <ol class="steps">
+      <li><span class="step-num">1</span><div><b>Pay by bank transfer or mobile money.</b><span>Use the invoice number as the payment reference so your payment is matched correctly.</span></div></li>
+      <li><span class="step-num">2</span><div><b>Send proof of payment to support.</b><span>Include the invoice number, amount, and the name on the account.</span></div></li>
+      <li><span class="step-num">3</span><div><b>We verify and record the payment.</b><span>This is a manual check, usually completed the same working day.</span></div></li>
+      <li><span class="step-num">4</span><div><b>Sign in again.</b><span>The workspace unlocks automatically once the paid invoices cover your plan.</span></div></li>
+    </ol>
+    <p class="note">This page does not take card or mobile-money payments directly. No checkout or card details are collected here.</p>
+  </section>
+
+  <footer class="pay-foot">
+    {% if support_link %}
+    <a class="support" href="{{ support_link }}" target="_blank" rel="noopener">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M20.5 11.7a8.5 8.5 0 0 1-12.4 7.4L3.5 20.5l1.4-4.4a8.5 8.5 0 1 1 15.6-4.4z"/><path d="M8.6 8.6c.5 3 2.8 5.3 5.8 5.8"/></svg>
+      Contact support on WhatsApp
+    </a>
+    {% elif support_whatsapp %}
+    <span class="support">Support: {{ support_whatsapp }}</span>
+    {% else %}
+    <span class="support">Contact your Onzima Dawa account manager for paying-in details.</span>
+    {% endif %}
+    <button type="button" class="signout" id="signOutBtn">Sign out</button>
+  </footer>
+</main>
+
+<script>
+document.getElementById('signOutBtn').addEventListener('click', async function () {
+  try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { }
+  location.href = '/login';
+});
+</script>
+</body>
+</html>

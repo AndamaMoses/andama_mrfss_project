@@ -25,6 +25,9 @@ from drugshop.apps.registry import (
 from drugshop.db import get_db, q_all
 
 BOOTSTRAP_NOTE = "default bundle"
+LOCKED_BUNDLE = "unpaid"
+LOCKED_LABEL = "Awaiting payment"
+LOCKED_NOTE = "awaiting payment"
 
 
 # ---------- reads ----------
@@ -282,24 +285,45 @@ def remove_app(app_id, actor="", notes=""):
     return {"ok": True, "app": app_id, "note": "revoked"}
 
 
-def ensure_entitlements(default_bundle="pro"):
-    """Seed the default bundle once, when the entitlement table is empty.
+def ensure_entitlements(default_bundle="pro", locked=False):
+    """Seed entitlements once, when the entitlement table is empty.
+
+    ``locked=True`` is the paid-first fresh-install path: every gated app is
+    stored as ``revoked`` under the ``unpaid`` bundle, so the empty-table
+    fail-open rule cannot hand a new client the whole product before payment.
+    ``run.py`` selects this when ``PAYMENT_REQUIRED`` is on.
 
     Returns ``{"seeded": True, ...}`` after seeding and
     ``{"seeded": False, "count": N}`` when entitlements already exist.
     """
-    bundle_id = default_bundle if default_bundle in BUNDLES else "pro"
+    if locked:
+        bundle_id = LOCKED_BUNDLE
+        desired = [app_id for app_id in app_ids() if not APPS[app_id]["always_on"]]
+    else:
+        bundle_id = default_bundle if default_bundle in BUNDLES else "pro"
+        desired = bundle_apps(bundle_id)
 
     db = get_db()
     try:
         count = db.execute("SELECT COUNT(*) FROM app_entitlements").fetchone()[0]
         if count:
-            return {"seeded": False, "count": count, "bundle": None, "apps": []}
-        for app_id in sorted(bundle_apps(bundle_id), key=lambda a: APPS[a]["order"]):
+            return {
+                "seeded": False,
+                "count": count,
+                "bundle": None,
+                "apps": [],
+                "locked": False,
+            }
+        for app_id in sorted(desired, key=lambda a: APPS[a]["order"]):
             db.execute(
                 "INSERT INTO app_entitlements(app_id,bundle,status,source,notes)"
-                " VALUES(?,?,'active','bootstrap',?)",
-                (app_id, bundle_id, BOOTSTRAP_NOTE),
+                " VALUES(?,?,?,'bootstrap',?)",
+                (
+                    app_id,
+                    bundle_id,
+                    "revoked" if locked else "active",
+                    LOCKED_NOTE if locked else BOOTSTRAP_NOTE,
+                ),
             )
             _log(db, app_id, "seed", "system", f"bundle={bundle_id}")
         db.commit()
@@ -311,6 +335,7 @@ def ensure_entitlements(default_bundle="pro"):
     return {
         "seeded": True,
         "bundle": bundle_id,
-        "label": bundle_label(bundle_id),
-        "apps": bundle_apps(bundle_id),
+        "label": LOCKED_LABEL if locked else bundle_label(bundle_id),
+        "apps": [] if locked else desired,
+        "locked": locked,
     }
