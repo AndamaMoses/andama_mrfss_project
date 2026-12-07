@@ -1,7 +1,8 @@
 # Revenue Strategy — Phased Implementation Plan
 
-**Status:** All phases approved; Phase 5 signed off 2026-12-03 after the first
-paid customer's November close  
+**Status:** Phases 0–5 approved; Phase 5 signed off 2026-12-03 after the first
+paid customer's November close. Phase 6 remains deferred by decision on
+2026-12-07.  
 **Date:** 2026-11-05  
 **Companion:** [`revenue-strategy.md`](revenue-strategy.md)  
 **Proposed branch:** `feature/revenue-ops`  
@@ -949,6 +950,10 @@ Revisit only when at least one is true:
 5. The business has a separate merchant account and a clear mandate to collect
    subscriptions online.
 
+**Decision (2026-12-07):** Phase 6 remains deferred. See
+[phase-6-automation-decision.md](phase-6-automation-decision.md) for the
+reopening triggers, approved first steps, and explicit exclusions.
+
 ---
 
 ## 12. Test and review workflow
@@ -1206,7 +1211,7 @@ No write endpoints in v1. Commercial writes remain operator CLI actions.
 | 3 — Invoices, payments, renewals | **Approved** | 2026-11-12 | 2026-11-16 | Migration 008 + invoice/payment/renewal service and CLI + tests; 56 targeted / 602 full tests; Ruff clean; invoice amounts reconcile to the Pro quote and to a discounted agreed fee; money paths use `BEGIN IMMEDIATE`, partial unique indexes, void/reissue, and a payment ledger view; concurrency and overlap guards tested; manual cycle verified; 008 dry run preserved 21 table counts; migration 008 applied additively on 2026-11-18 with empty billing tables. Owner authorized Phase 4 on 2026-11-16 |
 | 4 - Read-only subscription UI/API | **Approved** | 2026-11-16 | 2026-11-18 | Read-only `billing` blueprint + Plan & Apps card + admin invoice ledger; admin **Revenue** tab added 2026-11-18 (read-only price book, report snapshot, invoices, payments, renewals; 8 tests); 35 targeted / 625 full tests at sign-off; Ruff clean; JS parses; payload filters, access matrix, Legacy grandfathered fallback, and fail-open reads verified; migration 008 applied additively on 2026-11-18 with empty billing tables; `SUPPORT_WHATSAPP` configured for the pilot on 2026-11-18. Owner authorized Phase 5 on 2026-11-18 |
 | 5 - Reporting and first paid rollout | **Approved** | 2026-11-18 | 2026-12-03 | Revenue report + read-only rollup + runbooks/checklists + rehearsal; 21 targeted / 655 full tests (8 for the read-only Revenue tab); Ruff and JS clean; report CLI hash-verified non-mutating; six-plan matrix and rollup reconcile; live-copy migration preserved 21 business table counts; restore rehearsal passed; end-to-end operator rehearsal on a live-DB copy passed (quote → activate → setup invoice → bank payment → monthly invoice → MoMo payment → void/reissue → renew → report → rollup) with live hash unchanged; first paid customer (Andama Moses, Pro) onboarded on `instance/customers/andama-moses.db`; November 2026 close reconciled on a verified backup (MRR 180,000, total invoiced 780,000, collected 600,000, outstanding 180,000, rollup equals the installation report) and signed off by the founder on 2026-12-03; next period invoiced (INV-202612-0001, 180,000, due 2026-12-18); pilot restored to Legacy after an accidental activation and re-verified; collection and renewal confirmation remain commercial follow-ups |
-| 6 — Optional automation | Deferred | | | |
+| 6 — Optional automation | Deferred | | | Decision recorded 2026-12-07: keep deferred; see [phase-6-automation-decision.md](phase-6-automation-decision.md) |
 
 ---
 

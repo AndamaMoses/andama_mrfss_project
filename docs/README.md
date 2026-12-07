@@ -27,6 +27,7 @@ setup. The documents below cover operations, packaging, and business context.
 | [Strategy playbook](strategy-playbook.md) | Commercial rollout notes for the Kampala–Jinja corridor |
 | [Revenue strategy](revenue-strategy.md) | Bundles, draft pricing, unit economics, sales motion, and open commercial decisions |
 | [Revenue implementation plan](revenue-strategy-implementation-plan.md) | Phased pricing, subscription, invoicing, renewal, UI, and rollout plan with review/test gates |
+| [Phase 6 automation decision](phase-6-automation-decision.md) | Decision record: keep Phase 6 automation deferred, with reopening triggers and approved first steps |
 | [Modularization plan (Archived)](../archive/modularization/IMPLEMENTATION_PLAN.md) | Internal record of the monolith-to-modules cut-over (Completed) |
 
 ## Brand and screenshots
